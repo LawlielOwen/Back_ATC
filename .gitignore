@@ -16,3 +16,4 @@ uploads/CSF/*
 uploads/recibos/*
 !uploads/recibos/.gitkeep
 /generated/prisma
+dist/
