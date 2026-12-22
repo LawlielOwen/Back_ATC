@@ -1,471 +1,471 @@
-import { Request, Response } from "express";
-import { ProductoService } from "../Service/Productos";
+import { Prisma } from '@prisma/client';
+import { Request, Response } from 'express';
+import { ProductoServiceError } from '../Model/Productos';
+import { ProductoService } from '../Service/Productos';
+
+function responderError(res: Response, statusCode: number, mensaje: string) {
+    return res.status(statusCode).json({ error: mensaje, mensaje });
+}
+
+function parsearIdPositivo(valor: unknown): number | null {
+    if (typeof valor !== 'string') {
+        return null;
+    }
+    const limpio = valor.trim();
+    if (!/^\d+$/.test(limpio)) {
+        return null;
+    }
+    const numero = Number(limpio);
+    return Number.isSafeInteger(numero) && numero > 0 ? numero : null;
+}
+
+function manejarErrorProducto(
+    res: Response,
+    error: unknown,
+    contextoLog: string,
+    mensajeInterno: string
+) {
+    if (error instanceof ProductoServiceError) {
+        return responderError(res, error.statusCode, error.message);
+    }
+
+    if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === 'P2002') {
+            const target = String(error.meta?.target || '');
+            if (target.includes('Codigo_japon') || target.includes('uk_codigo_japon')) {
+                return responderError(
+                    res,
+                    409,
+                    'Error: Ya existe un producto registrado con este Código Japón.'
+                );
+            }
+            if (target.includes('uk_estanterias_codigo')) {
+                return responderError(
+                    res,
+                    409,
+                    'Error: La estantería ya se encuentra registrada.'
+                );
+            }
+            if (target.includes('uk_cajas_codigo')) {
+                return responderError(res, 409, 'Error: La caja ya se encuentra registrada.');
+            }
+            return responderError(res, 409, 'Error: El registro ya existe en la base de datos.');
+        }
+
+        if (error.code === 'P2025') {
+            return responderError(res, 404, 'Error: El registro especificado no existe.');
+        }
+
+        if (error.code === 'P2003') {
+            return responderError(
+                res,
+                400,
+                'Error: Referencia inválida (marca, estantería o caja no encontrada).'
+            );
+        }
+
+        if (error.code === 'P2000') {
+            return responderError(
+                res,
+                400,
+                'Error: Uno de los campos excede la longitud máxima permitida.'
+            );
+        }
+    }
+
+    console.error(`${contextoLog}:`, error);
+    return responderError(res, 500, mensajeInterno);
+}
 
 export class ProductoController {
     static async getProductos(req: Request, res: Response) {
         try {
-            const pagina = parseInt(req.query.pagina as string) || 1;
-            const limite = parseInt(req.query.limite as string) || 7;
+            const pagina = parseInt(req.query.pagina as string, 10) || 1;
+            const limite = parseInt(req.query.limite as string, 10) || 7;
             const result = await ProductoService.obtenerProductos(pagina, limite);
-            res.status(200).json(result);
-        } catch (error: any) {
-            console.error(error);
-            res.status(500).json({ error: 'Error interno del servidor' });
+            return res.status(200).json(result);
+        } catch (error) {
+            return manejarErrorProducto(
+                res,
+                error,
+                'Error al obtener productos',
+                'Error interno del servidor'
+            );
         }
     }
+
     static async getProductoPorId(req: Request, res: Response) {
         try {
-            const id = parseInt(req.params.id as string);
-            const result = await ProductoService.obtenerProductoPorId(id);
-            if (result) {
-                res.status(200).json(result);
-            } else {
-                res.status(404).json({ error: 'Producto no encontrado' });
+            const id = parsearIdPositivo(req.params.id);
+            if (id === null) {
+                return responderError(res, 400, 'ID de producto inválido.');
             }
-        } catch (error: any) {
-            console.error(error);
-            res.status(500).json({ error: 'Error interno del servidor' });
-        }
-    }
-  static async agregarProducto(req: any, res: Response) {
-    try {
-        const producto = req.body;
-        const result = await ProductoService.agregarProducto(producto);
-        res.status(201).json(result);
-    } catch (error: any) {
-        console.error(error);
-        
-        if (error.message && error.message.includes('Error:')) {
-            return res.status(400).json({ error: error.message });
-        }
 
-        res.status(500).json({ error: 'Error interno del servidor' });
+            const result = await ProductoService.obtenerProductoPorId(id);
+            if (!result) {
+                return responderError(res, 404, 'Producto no encontrado');
+            }
+
+            return res.status(200).json(result);
+        } catch (error) {
+            return manejarErrorProducto(
+                res,
+                error,
+                'Error al obtener producto por ID',
+                'Error interno del servidor'
+            );
+        }
     }
-}
+
+    static async agregarProducto(req: Request, res: Response) {
+        try {
+            const result = await ProductoService.agregarProducto(req.body ?? {});
+            return res.status(201).json(result);
+        } catch (error) {
+            return manejarErrorProducto(
+                res,
+                error,
+                'Error al agregar producto',
+                'Error interno del servidor'
+            );
+        }
+    }
+
     static async actualizarProducto(req: Request, res: Response) {
         try {
-            const id = parseInt(req.params.id as string);
-            const producto = req.body;
-            const result = await ProductoService.modificarProducto(id, producto);
-            res.status(200).json(result);
-        } catch (error: any) {
-            console.error(error);
-            res.status(500).json({ error: 'Error interno del servidor' });
+            const id = parsearIdPositivo(req.params.id);
+            if (id === null) {
+                return responderError(res, 400, 'Error: ID de producto no válido.');
+            }
+
+            const result = await ProductoService.modificarProducto(id, req.body ?? {});
+            return res.status(200).json(result);
+        } catch (error) {
+            return manejarErrorProducto(
+                res,
+                error,
+                'Error al actualizar producto',
+                'Error interno del servidor'
+            );
         }
     }
+
     static async eliminarProducto(req: Request, res: Response) {
-        const id = parseInt(req.params.id as string);
         try {
+            const id = parsearIdPositivo(req.params.id);
+            if (id === null) {
+                return responderError(res, 400, 'Error: ID del producto no válido.');
+            }
+
             const result = await ProductoService.eliminarProducto(id);
-            res.status(200).json(result);
-        } catch (error: any) {
-            console.error(error);
-            res.status(500).json({ error: 'Error interno del servidor' });
+            return res.status(200).json(result);
+        } catch (error) {
+            return manejarErrorProducto(
+                res,
+                error,
+                'Error al eliminar producto',
+                'Error interno del servidor'
+            );
         }
     }
+
     static async activarProducto(req: Request, res: Response) {
-        const id = parseInt(req.params.id as string);
         try {
+            const id = parsearIdPositivo(req.params.id);
+            if (id === null) {
+                return responderError(res, 400, 'Error: ID del producto no válido.');
+            }
+
             const result = await ProductoService.activarProducto(id);
-            res.status(200).json(result);
-        } catch (error: any) {
-            console.error(error);
-            res.status(500).json({ error: 'Error interno del servidor' });
+            return res.status(200).json(result);
+        } catch (error) {
+            return manejarErrorProducto(
+                res,
+                error,
+                'Error al activar producto',
+                'Error interno del servidor'
+            );
         }
     }
+
     static async buscaryfiltrarProductos(req: Request, res: Response) {
         try {
-            const busqueda = req.query.busqueda as string || null;
-            const estatus = req.query.estatus ? parseInt(req.query.estatus as string) : null;
-            const marca = req.query.marca ? parseInt(req.query.marca as string) : null;
-            const pagina = parseInt(req.query.pagina as string) || 1;
-            const limite = parseInt(req.query.limite as string) || 9;
-            const result = await ProductoService.buscaryfiltrarProducto(busqueda, estatus, marca, pagina, limite);
-            res.status(200).json(result);
-        } catch (error: any) {
-            console.error(error);
-            res.status(500).json({ error: 'Error interno del servidor' });
+            const busqueda = (req.query.busqueda as string) || null;
+            const estatus =
+                req.query.estatus !== undefined && req.query.estatus !== ''
+                    ? parseInt(req.query.estatus as string, 10)
+                    : null;
+            const marca =
+                req.query.marca !== undefined && req.query.marca !== ''
+                    ? parseInt(req.query.marca as string, 10)
+                    : null;
+            const pagina = parseInt(req.query.pagina as string, 10) || 1;
+            const limite = parseInt(req.query.limite as string, 10) || 9;
+
+            const result = await ProductoService.buscaryfiltrarProducto(
+                busqueda,
+                estatus !== null && Number.isNaN(estatus) ? null : estatus,
+                marca !== null && Number.isNaN(marca) ? null : marca,
+                pagina,
+                limite
+            );
+
+            return res.status(200).json(result);
+        } catch (error) {
+            return manejarErrorProducto(
+                res,
+                error,
+                'Error al buscar productos',
+                'Error interno del servidor'
+            );
         }
     }
-      static async contarProductos(req: any, res: Response) {
+
+    static async contarProductos(req: Request, res: Response) {
         try {
             const result = await ProductoService.countProductosStock();
-            if (result) {
-                res.status(200).json(result);
-            } else {
-                res.status(404).json({ error: 'Productos no encontrados' });
-            }
-        } catch (error: any) {
-            console.error(error);
-            res.status(500).json({ error: 'Error interno del servidor' });
+            return res.status(200).json(result);
+        } catch (error) {
+            return manejarErrorProducto(
+                res,
+                error,
+                'Error al contar productos',
+                'Error interno del servidor'
+            );
         }
     }
+
     static async buscarProductoPorCodigo(req: Request, res: Response) {
-      try {
-        const termino = (req.query.termino as string || '').trim();
+        try {
+            const termino = ((req.query.termino as string) || '').trim();
+            if (termino.length < 2) {
+                return res.status(200).json([]);
+            }
 
-        if (termino.length < 2) {
-            return res.status(200).json([]);
+            const result = await ProductoService.buscarProductoPorCodigo(termino);
+            return res.status(200).json(result);
+        } catch (error) {
+            return manejarErrorProducto(
+                res,
+                error,
+                'Error al buscar producto por código',
+                'Error interno del servidor'
+            );
         }
-
-        const result = await ProductoService.buscarProductoPorCodigo(termino);
-        res.status(200).json(result);
-    } catch (error: any) {
-        console.error(error);
-        res.status(500).json({ error: 'Error interno del servidor' });
     }
-    }
-static async registrarEntradaProducto(req: Request, res: Response) {
-    try {
-        const { codigo, cantidad, destino, id_asesor, requestId } = req.body;
 
-        if (!codigo || !cantidad || cantidad <= 0 || !destino) {
-            return res.status(400).json({
-                error: 'Código, cantidad (mayor a 0) y destino son obligatorios'
-            });
-        }
+    static async registrarEntradaProducto(req: Request, res: Response) {
+        try {
+            const { codigo, cantidad, destino, id_asesor, requestId } = req.body ?? {};
+            const cantidadNum = Number(cantidad);
 
-        if (!requestId || typeof requestId !== 'string' || requestId.trim().length !== 36) {
-            return res.status(400).json({
-                error: 'El identificador único de la operación no es válido'
-            });
-        }
+            if (!codigo || typeof codigo !== 'string' || !Number.isInteger(cantidadNum) || cantidadNum <= 0 || !destino) {
+                return responderError(
+                    res,
+                    400,
+                    'Código, cantidad (mayor a 0) y destino son obligatorios'
+                );
+            }
 
-        if (!id_asesor || isNaN(Number(id_asesor))) {
-            return res.status(400).json({
-                error: 'El asesor responsable es obligatorio'
-            });
-        }
+            if (!requestId || typeof requestId !== 'string' || requestId.trim().length !== 36) {
+                return responderError(
+                    res,
+                    400,
+                    'El identificador único de la operación no es válido'
+                );
+            }
 
-        const destinoNormalizado =
-            destino.toLowerCase() === 'pedido'
-                ? 'Pedido'
-                : 'Almacen';
+            const idAsesorNum = Number(id_asesor);
+            if (!Number.isInteger(idAsesorNum) || idAsesorNum <= 0) {
+                return responderError(res, 400, 'El asesor responsable es obligatorio');
+            }
 
-        const result = await ProductoService.registrarEntradaProducto(
-            codigo,
-            parseInt(cantidad),
-            destinoNormalizado,
-            parseInt(id_asesor),
-            requestId.trim()
-        );
+            const destinoNormalizado: 'Pedido' | 'Almacen' =
+                String(destino).toLowerCase() === 'pedido' ? 'Pedido' : 'Almacen';
 
-        res.status(200).json(result);
-
-    } catch (error: any) {
-        console.error(error);
-
-        res.status(500).json({
-            error: 'Error interno del servidor'
-        });
-    }
-}
-static async obtenerEstanterias(req: Request, res: Response) {
-    try {
-        const estanterias =
-            await ProductoService.obtenerEstanterias();
-
-        return res.status(200).json({
-            estanterias
-        });
-
-    } catch (error: any) {
-        console.error(
-            'Error al obtener estanterías:',
-            error
-        );
-
-        return res.status(500).json({
-            error: 'Error interno del servidor al obtener las estanterías.'
-        });
-    }
-}
-
-static async obtenerCajas(req: Request, res: Response) {
-    try {
-        const cajas =
-            await ProductoService.obtenerCajas();
-
-        return res.status(200).json({
-            cajas
-        });
-
-    } catch (error: any) {
-        console.error(
-            'Error al obtener cajas:',
-            error
-        );
-
-        return res.status(500).json({
-            error: 'Error interno del servidor al obtener las cajas.'
-        });
-    }
-}
-static async agregarEstanteria(req: Request, res: Response) {
-    try {
-        const {
-            codigo,
-            descripcion = null
-        } = req.body;
-
-        if (
-            typeof codigo !== 'string' ||
-            codigo.trim() === ''
-        ) {
-            return res.status(400).json({
-                error: 'Debes ingresar el código de la estantería.'
-            });
-        }
-
-        if (codigo.trim().length > 20) {
-            return res.status(400).json({
-                error: 'El código de la estantería no puede superar los 20 caracteres.'
-            });
-        }
-
-        const mensaje =
-            await ProductoService.agregarEstanteria(
+            const result = await ProductoService.registrarEntradaProducto(
                 codigo,
-                descripcion
+                cantidadNum,
+                destinoNormalizado,
+                idAsesorNum,
+                requestId.trim()
             );
 
-        if (
-            !mensaje ||
-            mensaje.startsWith('Error')
-        ) {
-            return res.status(400).json({
-                error: mensaje || 'No se pudo registrar la estantería.'
-            });
-        }
-
-        return res.status(201).json({
-            mensaje
-        });
-
-    } catch (error: any) {
-        console.error(
-            'Error al agregar estantería:',
-            error
-        );
-
-        return res.status(500).json({
-            error: 'Error interno al registrar la estantería.'
-        });
-    }
-}
-
-static async desactivarEstanteria(req: Request, res: Response) {
-    try {
-        const id =
-            Number(req.params.id);
-
-        if (
-            !Number.isInteger(id) ||
-            id <= 0
-        ) {
-            return res.status(400).json({
-                error: 'El ID de la estantería no es válido.'
-            });
-        }
-
-        const mensaje =
-            await ProductoService.desactivarEstanteria(id);
-
-        if (
-            !mensaje ||
-            mensaje.startsWith('Error')
-        ) {
-            return res.status(400).json({
-                error: mensaje || 'No se pudo desactivar la estantería.'
-            });
-        }
-
-        return res.status(200).json({
-            mensaje
-        });
-
-    } catch (error: any) {
-        console.error(
-            'Error al desactivar estantería:',
-            error
-        );
-
-        return res.status(500).json({
-            error: 'Error interno al desactivar la estantería.'
-        });
-    }
-}
-
-static async agregarCaja(req: Request, res: Response) {
-    try {
-        const {
-            codigo,
-            descripcion = null
-        } = req.body;
-
-        if (
-            typeof codigo !== 'string' ||
-            codigo.trim() === ''
-        ) {
-            return res.status(400).json({
-                error: 'Debes ingresar el código de la caja.'
-            });
-        }
-
-        if (codigo.trim().length > 20) {
-            return res.status(400).json({
-                error: 'El código de la caja no puede superar los 20 caracteres.'
-            });
-        }
-
-        const mensaje =
-            await ProductoService.agregarCaja(
-                codigo,
-                descripcion
+            return res.status(200).json(result);
+        } catch (error) {
+            return manejarErrorProducto(
+                res,
+                error,
+                'Error al registrar entrada de producto',
+                'Error interno del servidor'
             );
-
-        if (
-            !mensaje ||
-            mensaje.startsWith('Error')
-        ) {
-            return res.status(400).json({
-                error: mensaje || 'No se pudo registrar la caja.'
-            });
         }
-
-        return res.status(201).json({
-            mensaje
-        });
-
-    } catch (error: any) {
-        console.error(
-            'Error al agregar caja:',
-            error
-        );
-
-        return res.status(500).json({
-            error: 'Error interno al registrar la caja.'
-        });
     }
-}
 
-static async desactivarCaja(req: Request, res: Response) {
-    try {
-        const id =
-            Number(req.params.id);
-
-        if (
-            !Number.isInteger(id) ||
-            id <= 0
-        ) {
-            return res.status(400).json({
-                error: 'El ID de la caja no es válido.'
-            });
+    static async obtenerEstanterias(req: Request, res: Response) {
+        try {
+            const estanterias = await ProductoService.obtenerEstanterias();
+            return res.status(200).json({ estanterias });
+        } catch (error) {
+            return manejarErrorProducto(
+                res,
+                error,
+                'Error al obtener estanterías',
+                'Error interno del servidor al obtener las estanterías.'
+            );
         }
-
-        const mensaje =
-            await ProductoService.desactivarCaja(id);
-
-        if (
-            !mensaje ||
-            mensaje.startsWith('Error')
-        ) {
-            return res.status(400).json({
-                error: mensaje || 'No se pudo desactivar la caja.'
-            });
-        }
-
-        return res.status(200).json({
-            mensaje
-        });
-
-    } catch (error: any) {
-        console.error(
-            'Error al desactivar caja:',
-            error
-        );
-
-        return res.status(500).json({
-            error: 'Error interno al desactivar la caja.'
-        });
     }
-}
-static async consultarUbicaciones(
-    req: Request,
-    res: Response
-) {
-    try {
-        const tipo =
-            String(req.query.tipo || 'estanteria');
 
-        const estatus =
-            String(req.query.estatus || 'todos');
-
-        const pagina =
-            Number(req.query.pagina || 1);
-
-        const limite =
-            Number(req.query.limite || 9);
-
-        if (
-            tipo !== 'estanteria' &&
-            tipo !== 'caja'
-        ) {
-            return res.status(400).json({
-                error: 'El tipo debe ser estanteria o caja.'
-            });
+    static async obtenerCajas(req: Request, res: Response) {
+        try {
+            const cajas = await ProductoService.obtenerCajas();
+            return res.status(200).json({ cajas });
+        } catch (error) {
+            return manejarErrorProducto(
+                res,
+                error,
+                'Error al obtener cajas',
+                'Error interno del servidor al obtener las cajas.'
+            );
         }
+    }
 
-        if (
-            estatus !== 'todos' &&
-            estatus !== 'activos' &&
-            estatus !== 'inactivos'
-        ) {
-            return res.status(400).json({
-                error: 'El estatus debe ser todos, activos o inactivos.'
-            });
+    static async agregarEstanteria(req: Request, res: Response) {
+        try {
+            const { codigo, descripcion = null } = req.body ?? {};
+
+            if (typeof codigo !== 'string' || codigo.trim() === '') {
+                return responderError(res, 400, 'Debes ingresar el código de la estantería.');
+            }
+
+            if (codigo.trim().length > 20) {
+                return responderError(
+                    res,
+                    400,
+                    'El código de la estantería no puede superar los 20 caracteres.'
+                );
+            }
+
+            const mensaje = await ProductoService.agregarEstanteria(codigo, descripcion);
+            return res.status(201).json({ mensaje });
+        } catch (error) {
+            return manejarErrorProducto(
+                res,
+                error,
+                'Error al agregar estantería',
+                'Error interno al registrar la estantería.'
+            );
         }
+    }
 
-        if (
-            !Number.isInteger(pagina) ||
-            pagina <= 0
-        ) {
-            return res.status(400).json({
-                error: 'La página no es válida.'
-            });
+    static async desactivarEstanteria(req: Request, res: Response) {
+        try {
+            const id = parsearIdPositivo(req.params.id);
+            if (id === null) {
+                return responderError(res, 400, 'El ID de la estantería no es válido.');
+            }
+
+            const mensaje = await ProductoService.desactivarEstanteria(id);
+            return res.status(200).json({ mensaje });
+        } catch (error) {
+            return manejarErrorProducto(
+                res,
+                error,
+                'Error al desactivar estantería',
+                'Error interno al desactivar la estantería.'
+            );
         }
+    }
 
-        if (
-            !Number.isInteger(limite) ||
-            limite <= 0 ||
-            limite > 50
-        ) {
-            return res.status(400).json({
-                error: 'El límite no es válido.'
-            });
+    static async agregarCaja(req: Request, res: Response) {
+        try {
+            const { codigo, descripcion = null } = req.body ?? {};
+
+            if (typeof codigo !== 'string' || codigo.trim() === '') {
+                return responderError(res, 400, 'Debes ingresar el código de la caja.');
+            }
+
+            if (codigo.trim().length > 20) {
+                return responderError(
+                    res,
+                    400,
+                    'El código de la caja no puede superar los 20 caracteres.'
+                );
+            }
+
+            const mensaje = await ProductoService.agregarCaja(codigo, descripcion);
+            return res.status(201).json({ mensaje });
+        } catch (error) {
+            return manejarErrorProducto(
+                res,
+                error,
+                'Error al agregar caja',
+                'Error interno al registrar la caja.'
+            );
         }
+    }
 
-        const resultado =
-            await ProductoService.consultarUbicaciones(
+    static async desactivarCaja(req: Request, res: Response) {
+        try {
+            const id = parsearIdPositivo(req.params.id);
+            if (id === null) {
+                return responderError(res, 400, 'El ID de la caja no es válido.');
+            }
+
+            const mensaje = await ProductoService.desactivarCaja(id);
+            return res.status(200).json({ mensaje });
+        } catch (error) {
+            return manejarErrorProducto(
+                res,
+                error,
+                'Error al desactivar caja',
+                'Error interno al desactivar la caja.'
+            );
+        }
+    }
+
+    static async consultarUbicaciones(req: Request, res: Response) {
+        try {
+            const tipo = String(req.query.tipo || 'estanteria');
+            const estatus = String(req.query.estatus || 'todos');
+            const pagina = Number(req.query.pagina || 1);
+            const limite = Number(req.query.limite || 9);
+
+            if (tipo !== 'estanteria' && tipo !== 'caja') {
+                return responderError(res, 400, 'El tipo debe ser estanteria o caja.');
+            }
+
+            if (estatus !== 'todos' && estatus !== 'activos' && estatus !== 'inactivos') {
+                return responderError(
+                    res,
+                    400,
+                    'El estatus debe ser todos, activos o inactivos.'
+                );
+            }
+
+            if (!Number.isInteger(pagina) || pagina <= 0) {
+                return responderError(res, 400, 'La página no es válida.');
+            }
+
+            if (!Number.isInteger(limite) || limite <= 0 || limite > 50) {
+                return responderError(res, 400, 'El límite no es válido.');
+            }
+
+            const resultado = await ProductoService.consultarUbicaciones(
                 tipo,
                 estatus,
                 pagina,
                 limite
             );
 
-        return res.status(200).json(resultado);
-
-    } catch (error: any) {
-        console.error(
-            'Error al consultar ubicaciones:',
-            error
-        );
-
-        return res.status(500).json({
-            error:
-                error.message ||
+            return res.status(200).json(resultado);
+        } catch (error) {
+            return manejarErrorProducto(
+                res,
+                error,
+                'Error al consultar ubicaciones',
                 'Error interno al consultar ubicaciones.'
-        });
+            );
+        }
     }
-}
 }

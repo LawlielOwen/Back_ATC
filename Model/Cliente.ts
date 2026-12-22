@@ -15,16 +15,16 @@ export interface Cliente {
 
     nombre_constancia?: string | null;
     ruta_constancia?: string | null;
-    fecha_constancia?: string | null;
+    fecha_constancia?: string | Date | null;
 
     Estatus?: number;
-    fecha_registro?: string;
+    fecha_registro?: string | Date | null;
 
     tiene_credito: number;
     limite_credito: number;
     credito_utilizado?: number;
     credito_disponible?: number;
-    fecha_vencimiento_credito?: string | null;
+    fecha_vencimiento_credito?: string | Date | null;
 
     total_contactos?: number;
     total_constancias?: number;
@@ -47,7 +47,7 @@ export interface ClienteContacto {
     puesto?: string | null;
     es_principal?: number;
     estatus?: number;
-    fecha_registro?: string;
+    fecha_registro?: string | Date;
 }
 
 export interface ClienteConstancia {
@@ -55,7 +55,7 @@ export interface ClienteConstancia {
     id_cliente?: number;
     nombre?: string | null;
     ruta?: string | null;
-    fecha?: string | null;
+    fecha?: string | Date | null;
     es_principal?: number;
     estatus?: number;
 }
@@ -78,7 +78,7 @@ export interface MovimientoCredito {
     monto: number;
     saldo_anterior: number;
     saldo_posterior: number;
-    fecha_movimiento: string;
+    fecha_movimiento: string | Date;
 
     referencia?: string | null;
     observaciones?: string | null;
@@ -88,4 +88,14 @@ export interface RegistrarPagoCredito {
     monto: number;
     referencia?: string | null;
     observaciones?: string | null;
+}
+
+export class ClienteServiceError extends Error {
+    public readonly statusCode: number;
+
+    constructor(message: string, statusCode: number = 400) {
+        super(message);
+        this.name = 'ClienteServiceError';
+        this.statusCode = statusCode;
+    }
 }
