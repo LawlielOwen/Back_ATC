@@ -1,122 +1,246 @@
-import { Request, Response } from "express";
-import { TicketService } from "../Service/ticket";
+import { Prisma } from '@prisma/client';
+import { Request, Response } from 'express';
+import { TicketServiceError, UsuarioContextoTicket } from '../Model/Tickets';
+import { TicketService } from '../Service/ticket';
 
-export class TicketController {
-    
+function obtenerUsuarioAutenticado(req: Request): UsuarioContextoTicket | null {
+    if (!req.usuario || !Number.isInteger(req.usuario.id) || req.usuario.id <= 0) {
+        return null;
+    }
 
-    static async crearTicket(req: Request, res: Response) {
-        try {
-        
-            if (!req.body.id_asesor) {
-                return res.status(400).json({ error: 'El ID del asesor es obligatorio para asignar el ticket.' });
-            }
+    return {
+        id: req.usuario.id,
+        Rol: req.usuario.Rol,
+    };
+}
 
-            const resultado = await TicketService.crearTicket(req.body);
-            res.status(201).json(resultado);
-        } catch (error: any) {
-            console.error('Error al crear ticket:', error);
-            res.status(500).json({ error: 'Error interno del servidor al crear el ticket.' });
+function parsearIdTicketParam(valor: unknown): number | null {
+    if (typeof valor !== 'string') {
+        return null;
+    }
+
+    const limpio = valor.trim();
+    if (!/^\d+$/.test(limpio)) {
+        return null;
+    }
+
+    const numero = Number(limpio);
+    if (!Number.isSafeInteger(numero) || numero <= 0) {
+        return null;
+    }
+
+    return numero;
+}
+
+function parsearEnteroQuery(
+    valor: unknown,
+    nombreCampo: string,
+    valorPorDefecto: number,
+    permitirCero: boolean
+): number {
+    if (valor === undefined || valor === null) {
+        return valorPorDefecto;
+    }
+
+    const texto = String(valor).trim();
+    if (texto === '' || texto === 'null' || texto === 'undefined') {
+        return valorPorDefecto;
+    }
+
+    if (!/^\d+$/.test(texto)) {
+        throw new TicketServiceError(`El parámetro ${nombreCampo} debe ser un número entero válido.`, 400);
+    }
+
+    const numero = Number(texto);
+    const minimo = permitirCero ? 0 : 1;
+
+    if (!Number.isSafeInteger(numero) || numero < minimo) {
+        throw new TicketServiceError(
+            `El parámetro ${nombreCampo} debe ser mayor o igual a ${minimo}.`,
+            400
+        );
+    }
+
+    return numero;
+}
+
+function manejarErrorTicket(
+    res: Response,
+    error: unknown,
+    contextoLog: string,
+    mensajeErrorInterno: string
+) {
+    if (error instanceof TicketServiceError) {
+        return res.status(error.statusCode).json({ error: error.message });
+    }
+
+    if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === 'P2025') {
+            return res.status(404).json({ error: 'El ticket especificado no existe.' });
+        }
+        if (error.code === 'P2003') {
+            return res.status(400).json({ error: 'Referencia inválida: el asesor o cliente indicado no existe.' });
+        }
+        if (error.code === 'P2000') {
+            return res.status(400).json({ error: 'Uno de los campos excede la longitud máxima permitida.' });
         }
     }
 
+    console.error(`${contextoLog}:`, error);
+    return res.status(500).json({ error: mensajeErrorInterno });
+}
+
+export class TicketController {
+    static async crearTicket(req: Request, res: Response) {
+        try {
+            const usuario = obtenerUsuarioAutenticado(req);
+            if (!usuario) {
+                return res.status(401).json({ error: 'Usuario no autenticado.' });
+            }
+
+            const resultado = await TicketService.crearTicket(req.body ?? {}, usuario);
+            return res.status(201).json(resultado);
+        } catch (error) {
+            return manejarErrorTicket(
+                res,
+                error,
+                'Error al crear ticket',
+                'Error interno del servidor al crear el ticket.'
+            );
+        }
+    }
 
     static async modificarTicket(req: Request, res: Response) {
         try {
-            const idTicket = parseInt(req.params.id as string);
-            
-            if (isNaN(idTicket)) {
+            const idTicket = parsearIdTicketParam(req.params.id);
+            if (idTicket === null) {
                 return res.status(400).json({ error: 'ID de ticket inválido.' });
             }
 
-            const resultado = await TicketService.modificarTicket(idTicket, req.body);
-            res.status(200).json(resultado);
-        } catch (error: any) {
-            console.error('Error al modificar ticket:', error);
-            if (error.message && error.message.startsWith('Error:')) {
-                return res.status(400).json({ error: error.message });
-            }
-            res.status(500).json({ error: 'Error interno al modificar el ticket.' });
+            const resultado = await TicketService.modificarTicket(idTicket, req.body ?? {});
+            return res.status(200).json(resultado);
+        } catch (error) {
+            return manejarErrorTicket(
+                res,
+                error,
+                'Error al modificar ticket',
+                'Error interno al modificar el ticket.'
+            );
         }
     }
 
     static async cambiarEstatus(req: Request, res: Response) {
         try {
-            const idTicket = parseInt(req.params.id as string);
-            const { nuevo_estatus } = req.body;
+            const usuario = obtenerUsuarioAutenticado(req);
+            if (!usuario) {
+                return res.status(401).json({ error: 'Usuario no autenticado.' });
+            }
 
-            if (isNaN(idTicket) || !nuevo_estatus) {
+            const idTicket = parsearIdTicketParam(req.params.id);
+            if (idTicket === null) {
+                return res.status(400).json({ error: 'ID de ticket inválido.' });
+            }
+
+            const { nuevo_estatus } = req.body ?? {};
+            if (nuevo_estatus === undefined || nuevo_estatus === null || nuevo_estatus === '') {
                 return res.status(400).json({ error: 'ID de ticket y el nuevo estatus son obligatorios.' });
             }
 
-            const resultado = await TicketService.cambiarEstatus(idTicket, nuevo_estatus);
-            res.status(200).json(resultado);
-        } catch (error: any) {
-            console.error('Error al cambiar estatus del ticket:', error);
-            if (error.message && error.message.startsWith('Error:')) {
-                return res.status(400).json({ error: error.message });
-            }
-            res.status(500).json({ error: 'Error interno al cambiar el estatus.' });
+            const resultado = await TicketService.cambiarEstatus(idTicket, nuevo_estatus, usuario);
+            return res.status(200).json(resultado);
+        } catch (error) {
+            return manejarErrorTicket(
+                res,
+                error,
+                'Error al cambiar estatus del ticket',
+                'Error interno al cambiar el estatus.'
+            );
         }
     }
 
- 
     static async cerrarTicket(req: Request, res: Response) {
         try {
-            const idTicket = parseInt(req.params.id as string);
-            
-            const { venta_exitosa, cliente_registrado } = req.body;
-
-            if (isNaN(idTicket) || venta_exitosa === undefined || cliente_registrado === undefined) {
-                return res.status(400).json({ error: 'Faltan datos obligatorios para cerrar el ticket (Venta y Registro).' });
+            const usuario = obtenerUsuarioAutenticado(req);
+            if (!usuario) {
+                return res.status(401).json({ error: 'Usuario no autenticado.' });
             }
 
-            const resultado = await TicketService.cerrarTicket(idTicket, req.body);
-            res.status(200).json(resultado);
-        } catch (error: any) {
-            console.error('Error al cerrar el ticket:', error);
-            if (error.message && error.message.startsWith('Error:')) {
-                return res.status(400).json({ error: error.message });
+            const idTicket = parsearIdTicketParam(req.params.id);
+            if (idTicket === null) {
+                return res.status(400).json({ error: 'ID de ticket inválido.' });
             }
-            res.status(500).json({ error: 'Error interno al cerrar el ticket.' });
+
+            const { venta_exitosa, cliente_registrado } = req.body ?? {};
+            if (venta_exitosa === undefined || cliente_registrado === undefined) {
+                return res
+                    .status(400)
+                    .json({ error: 'Faltan datos obligatorios para cerrar el ticket (Venta y Registro).' });
+            }
+
+            const resultado = await TicketService.cerrarTicket(idTicket, req.body ?? {}, usuario);
+            return res.status(200).json(resultado);
+        } catch (error) {
+            return manejarErrorTicket(
+                res,
+                error,
+                'Error al cerrar el ticket',
+                'Error interno al cerrar el ticket.'
+            );
         }
     }
 
-   static async buscarTickets(req: Request, res: Response) {
-  try {
-        const { busqueda, estatus, idAsesor, pagina, limite } = req.query;
+    static async buscarTickets(req: Request, res: Response) {
+        try {
+            const usuario = obtenerUsuarioAutenticado(req);
+            if (!usuario) {
+                return res.status(401).json({ error: 'Usuario no autenticado.' });
+            }
 
-        // 2. Los convertimos al tipo correcto, asegurándonos de atrapar idAsesor
-        const textoBusqueda = busqueda as string || '';
-        const estatusNum = parseInt(estatus as string) || 0;
-        
-        // ESTA ES LA LÍNEA CRÍTICA: Si no lo lees aquí, el SP recibe 0
-        const idAsesorNum = parseInt(idAsesor as string) || 0; 
-        
-        const paginaNum = parseInt(pagina as string) || 1;
-        const limiteNum = parseInt(limite as string) || 10;
+            const { busqueda, estatus, idAsesor, pagina, limite } = req.query;
 
-        // 3. Se lo pasamos a tu servicio
-        const resultado = await TicketService.buscarTickets(
-            textoBusqueda, 
-            estatusNum, 
-            idAsesorNum,
-            paginaNum, 
-            limiteNum
-        );
+            const textoBusqueda =
+                typeof busqueda === 'string' && busqueda !== 'null' && busqueda !== 'undefined'
+                    ? busqueda
+                    : '';
+            const estatusNum = parsearEnteroQuery(estatus, 'estatus', 0, true);
+            const idAsesorNum = parsearEnteroQuery(idAsesor, 'idAsesor', 0, true);
+            const paginaNum = parsearEnteroQuery(pagina, 'pagina', 1, false);
+            const limiteNum = parsearEnteroQuery(limite, 'limite', 10, false);
 
-        res.status(200).json(resultado);
-    } catch (error) {
-        console.error(error);
-        res.status(500).json({ error: 'Error al buscar tickets' });
+            const resultado = await TicketService.buscarTickets(
+                {
+                    busqueda: textoBusqueda,
+                    estatus: estatusNum,
+                    idAsesor: idAsesorNum,
+                    pagina: paginaNum,
+                    limite: limiteNum,
+                },
+                usuario
+            );
+
+            return res.status(200).json(resultado);
+        } catch (error) {
+            return manejarErrorTicket(res, error, 'Error al buscar tickets', 'Error al buscar tickets.');
+        }
     }
-}
+
     static async contarTicketsAnual(req: Request, res: Response) {
         try {
-            const resultado = await TicketService.contarTicketsAnual();
-            res.status(200).json(resultado);
-        } catch (error: any) {
-            console.error('Error al contar los tickets anuales:', error);
-            res.status(500).json({ error: 'Error interno al obtener el conteo de tickets anuales.' });
+            const usuario = obtenerUsuarioAutenticado(req);
+            if (!usuario) {
+                return res.status(401).json({ error: 'Usuario no autenticado.' });
+            }
+
+            const idAsesorNum = parsearEnteroQuery(req.query.idAsesor, 'idAsesor', 0, true);
+            const resultado = await TicketService.contarTicketsAnual(usuario, idAsesorNum);
+            return res.status(200).json(resultado);
+        } catch (error) {
+            return manejarErrorTicket(
+                res,
+                error,
+                'Error al contar los tickets anuales',
+                'Error interno al obtener el conteo de tickets anuales.'
+            );
         }
     }
 }

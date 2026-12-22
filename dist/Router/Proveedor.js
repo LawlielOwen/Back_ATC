@@ -1,0 +1,14 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const ProveedorController_1 = require("../Controller/ProveedorController");
+const router = (0, express_1.Router)();
+router.get('/pedidos', ProveedorController_1.ProveedorController.consultarPedidos);
+router.get('/pedidos/estadisticas', ProveedorController_1.ProveedorController.getEstadisticasPedidos);
+router.get('/pedidos/producto', ProveedorController_1.ProveedorController.consultarProducto);
+router.get('/pedidos/:id', ProveedorController_1.ProveedorController.consultarDetallesPedido);
+router.get('/pedidos/incidentes/:id', ProveedorController_1.ProveedorController.consultarDetallesIncidente);
+router.post('/pedidos', ProveedorController_1.ProveedorController.registrarPedido);
+router.put('/pedidos/recibir', ProveedorController_1.ProveedorController.recibirPedido);
+router.put('/pedidos/incidencia', ProveedorController_1.ProveedorController.recibirPedidoIncidencia);
+exports.default = router;

@@ -1,15 +1,727 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
-
 generator client {
-  provider = "prisma-client"
-  output   = "../generated/prisma"
+  provider = "prisma-client-js"
 }
 
 datasource db {
   provider = "mysql"
   url      = env("DATABASE_URL")
+}
+
+model asesores {
+  id                                                             Int                    @id @default(autoincrement())
+  Nombre                                                         String?                @db.VarChar(200)
+  app                                                            String?                @db.VarChar(80)
+  apm                                                            String?                @db.VarChar(80)
+  telefono                                                       String?                @db.VarChar(14)
+  usuario                                                        String?                @unique(map: "idx_ase_usuario") @db.VarChar(100)
+  contra                                                         String?                @db.VarChar(255)
+  Estatus                                                        Int?                   @db.TinyInt
+  Rol                                                            asesores_Rol?
+  iniciales_folio                                                String?                @unique(map: "uq_asesores_iniciales_folio") @db.VarChar(5)
+  consecutivo_vale                                               Int                    @default(1)
+  Fecha_nacimiento                                               DateTime?              @db.Date
+  Fecha_contratacion                                             DateTime?              @db.Date
+  Correo                                                         String?                @db.VarChar(100)
+  bitacora_avances                                               bitacora_avances[]
+  cliente_asesor                                                 cliente_asesor[]
+  cotizaciones                                                   cotizaciones[]
+  incidentes                                                     incidentes[]
+  movimientos                                                    movimientos[]
+  notificaciones                                                 notificaciones[]
+  pedidos                                                        pedidos[]
+  pedidos_proveedores                                            pedidos_proveedores[]
+  proyectos_soporte                                              proyectos_soporte[]
+  tickets                                                        tickets[]
+  vales_salida                                                   vales_salida[]
+  visitas_demostracion_visitas_demostracion_id_tecnicoToasesores visitas_demostracion[] @relation("visitas_demostracion_id_tecnicoToasesores")
+  visitas_demostracion_visitas_demostracion_id_asesorToasesores  visitas_demostracion[] @relation("visitas_demostracion_id_asesorToasesores")
+
+  @@index([Estatus], map: "idx_ase_estatus")
+}
+
+model bitacora_avances {
+  id                Int               @id @default(autoincrement())
+  id_proyecto       Int
+  estatus_anterior  Int?              @db.TinyInt
+  estatus_nuevo     Int?              @db.TinyInt
+  id_usuario        Int?
+  tipo_evento       String            @default("comentario") @db.VarChar(30)
+  fecha_registro    DateTime?         @default(now()) @db.DateTime(0)
+  comentarios       String            @db.Text
+  proyectos_soporte proyectos_soporte @relation(fields: [id_proyecto], references: [id], onDelete: Cascade, map: "bitacora_avances_ibfk_1")
+  asesores          asesores?         @relation(fields: [id_usuario], references: [id], map: "fk_bitacora_asesor")
+
+  @@index([id_usuario], map: "fk_bitacora_asesor")
+  @@index([id_proyecto, fecha_registro], map: "idx_bit_proyecto_fecha")
+}
+
+model cajas {
+  id             Int         @id @default(autoincrement())
+  codigo         String      @unique(map: "uk_cajas_codigo") @db.VarChar(20)
+  descripcion    String?     @db.VarChar(100)
+  estatus        Int         @default(1) @db.TinyInt
+  fecha_registro DateTime    @default(now()) @db.DateTime(0)
+  productos      productos[]
+}
+
+model cliente_asesor {
+  id_cliente       Int
+  id_asesor        Int
+  asesor_tipo      cliente_asesor_asesor_tipo?
+  marcas_asignadas String?                     @db.VarChar(255)
+  clientes         clientes                    @relation(fields: [id_cliente], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "cliente_asesor_ibfk_1")
+  asesores         asesores                    @relation(fields: [id_asesor], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "cliente_asesor_ibfk_2")
+
+  @@id([id_cliente, id_asesor])
+  @@index([id_asesor], map: "id_asesor")
+}
+
+model cliente_constancias {
+  id                Int      @id @default(autoincrement())
+  id_cliente        Int
+  nombre_constancia String   @db.VarChar(255)
+  ruta_constancia   String   @db.VarChar(500)
+  fecha_constancia  DateTime @default(now()) @db.DateTime(0)
+  es_principal      Boolean  @default(false)
+  estatus           Boolean  @default(true)
+  clientes          clientes @relation(fields: [id_cliente], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_cliente_constancias_cliente")
+
+  @@index([id_cliente], map: "idx_cliente_constancias_cliente")
+}
+
+model cliente_contactos {
+  id              Int      @id @default(autoincrement())
+  id_cliente      Int
+  nombre_contacto String?  @db.VarChar(150)
+  telefono        String?  @db.VarChar(50)
+  correo          String?  @db.VarChar(300)
+  puesto          String?  @db.VarChar(100)
+  es_principal    Boolean  @default(false)
+  estatus         Boolean  @default(true)
+  fecha_registro  DateTime @default(now()) @db.DateTime(0)
+  clientes        clientes @relation(fields: [id_cliente], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_cliente_contactos_cliente")
+
+  @@index([id_cliente], map: "idx_cliente_contactos_cliente")
+}
+
+model clientes {
+  id                        Int                    @id @default(autoincrement())
+  codigo_cliente            String?                @unique(map: "uk_clientes_codigo_cliente") @db.VarChar(50)
+  Nombre                    String?                @db.VarChar(100)
+  RFC                       String?                @db.VarChar(13)
+  Razon_social              String?                @db.VarChar(80)
+  Regimen_Fiscal            String?                @db.VarChar(45)
+  Direccion                 String?                @db.Text
+  contacto_principal        String?                @db.VarChar(15)
+  nombre_contacto           String?                @db.VarChar(150)
+  correo_contacto           String?                @db.VarChar(300)
+  CP                        String?                @db.VarChar(10)
+  nombre_constancia         String?                @db.VarChar(255)
+  ruta_constancia           String?                @db.Text
+  fecha_constancia          DateTime?              @db.DateTime(0)
+  Estatus                   Int?                   @db.TinyInt
+  fecha_registro            DateTime?              @db.Date
+  tiene_credito             Boolean?               @default(false)
+  limite_credito            Decimal?               @default(0.00) @db.Decimal(12, 2)
+  credito_utilizado         Decimal                @default(0.00) @db.Decimal(12, 2)
+  fecha_vencimiento_credito DateTime?              @db.Date
+  cliente_asesor            cliente_asesor[]
+  cliente_constancias       cliente_constancias[]
+  cliente_contactos         cliente_contactos[]
+  cotizaciones              cotizaciones[]
+  movimientos               movimientos[]
+  movimientos_credito       movimientos_credito[]
+  pedidos                   pedidos[]
+  proyectos_soporte         proyectos_soporte[]
+  tickets                   tickets[]
+  vales_salida              vales_salida[]
+  visitas_demostracion      visitas_demostracion[]
+
+  @@index([Estatus], map: "idx_cli_estatus")
+  @@index([Nombre], map: "idx_cli_nombre")
+  @@index([RFC], map: "idx_cli_rfc")
+}
+
+/// The underlying table does not contain a valid unique identifier and can therefore currently not be handled by Prisma Client.
+model clientes_backup_credito_20260923 {
+  id                        Int       @default(0)
+  Nombre                    String?   @db.VarChar(100)
+  RFC                       String?   @db.VarChar(13)
+  Razon_social              String?   @db.VarChar(80)
+  Regimen_Fiscal            String?   @db.VarChar(45)
+  Direccion                 String?   @db.Text
+  contacto_principal        String?   @db.VarChar(15)
+  nombre_contacto           String?   @db.VarChar(150)
+  correo_contacto           String?   @db.VarChar(300)
+  CP                        String?   @db.VarChar(10)
+  nombre_constancia         String?   @db.VarChar(255)
+  ruta_constancia           String?   @db.Text
+  fecha_constancia          DateTime? @db.DateTime(0)
+  Estatus                   Int?      @db.TinyInt
+  fecha_registro            DateTime? @db.Date
+  tiene_credito             Boolean?  @default(false)
+  limite_credito            Decimal?  @default(0.00) @db.Decimal(12, 2)
+  credito_utilizado         Decimal   @default(0.00) @db.Decimal(12, 2)
+  fecha_vencimiento_credito DateTime? @db.Date
+
+  @@ignore
+}
+
+model consecutivo_folios {
+  id          Int @id @default(1) @db.TinyInt
+  consecutivo Int @default(1)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model cotizaciones {
+  id                  Int                   @id @default(autoincrement())
+  num_cotizacion      String?               @db.VarChar(20)
+  id_asesor           Int?
+  Estatus             Int?
+  id_cliente          Int?
+  nombre_prospecto    String?               @db.VarChar(150)
+  contacto            String?               @db.VarChar(150)
+  direccion           String?               @db.Text
+  nombre_contacto     String?               @db.VarChar(300)
+  correo              String?               @db.VarChar(350)
+  ciudad_destino      String?               @db.VarChar(100)
+  tipo_cambio         Decimal?              @db.Decimal(10, 4)
+  moneda              String?               @default("MONEDA NACIONAL") @db.VarChar(20)
+  fecha               DateTime?             @db.Date
+  vigencia_dias       Int?                  @default(15)
+  ruta_cotizacion     String?               @db.Text
+  subtotal            Decimal?              @db.Decimal(10, 2)
+  iva                 Decimal?              @db.Decimal(10, 2)
+  total               Decimal?              @db.Decimal(10, 2)
+  id_proyecto         Int?
+  num_revision        Int?                  @default(0)
+  clientes            clientes?             @relation(fields: [id_cliente], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "cotizaciones_ibfk_1")
+  asesores            asesores?             @relation(fields: [id_asesor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "cotizaciones_ibfk_2")
+  proyectos_soporte   proyectos_soporte?    @relation(fields: [id_proyecto], references: [id], map: "cotizaciones_ibfk_3")
+  detalles_cotizacion detalles_cotizacion[]
+  pedidos             pedidos[]
+  vales_salida        vales_salida[]
+
+  @@index([id_cliente], map: "id_cliente")
+  @@index([id_proyecto], map: "id_proyecto")
+  @@index([id_asesor, fecha], map: "idx_cot_asesor_fecha")
+  @@index([fecha, Estatus], map: "idx_cot_fecha_estatus")
+  @@index([nombre_prospecto], map: "idx_cot_nombre_prospecto")
+  @@index([num_cotizacion], map: "idx_cot_num_cotizacion")
+}
+
+model detalle_visita_demos {
+  id                   Int                  @id @default(autoincrement())
+  id_visita            Int
+  id_demo              Int
+  cantidad             Int?                 @default(1)
+  estatus_retorno      String?              @db.VarChar(255)
+  visitas_demostracion visitas_demostracion @relation(fields: [id_visita], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "detalle_visita_demos_ibfk_1")
+  stock_demo           stock_demo           @relation(fields: [id_demo], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "detalle_visita_demos_ibfk_2")
+
+  @@index([id_demo], map: "id_demo")
+  @@index([id_visita], map: "id_visita")
+}
+
+model detalles_cotizacion {
+  id                       Int                              @id @default(autoincrement())
+  id_cotizacion            Int?
+  id_producto              Int?
+  codigo_manual            String?                          @db.VarChar(100)
+  descripcion_manual       String?                          @db.Text
+  extra_descripcion_manual String?                          @db.Text
+  observaciones            String?                          @db.Text
+  cantidad_producto        Int?
+  origen                   String?                          @db.VarChar(150)
+  tiempo_entrega           String?                          @db.VarChar(100)
+  precio_unitario_cotizado Decimal?                         @db.Decimal(10, 2)
+  costo_flete              Decimal?                         @default(0.00) @db.Decimal(10, 2)
+  tipo_flete               detalles_cotizacion_tipo_flete?
+  valor_flete              Decimal?                         @default(0.00) @db.Decimal(10, 2)
+  moneda_flete             detalles_cotizacion_moneda_flete @default(MXN)
+  productos                productos?                       @relation(fields: [id_producto], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "detalles_cotizacion_ibfk_1")
+  cotizaciones             cotizaciones?                    @relation(fields: [id_cotizacion], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "detalles_cotizacion_ibfk_2")
+
+  @@index([id_cotizacion], map: "id_cotizacion")
+  @@index([id_producto], map: "id_producto")
+}
+
+model detalles_pedido {
+  id                       Int              @id @default(autoincrement())
+  id_pedido                Int
+  id_producto              Int?
+  codigo_manual            String?          @db.VarChar(100)
+  descripcion_manual       String?          @db.Text
+  extra_descripcion_manual String?          @db.Text
+  cantidad                 Int
+  cantidad_surtida         Int              @default(0)
+  precio_unitario          Decimal          @db.Decimal(10, 2)
+  costo_flete              Decimal?         @default(0.00) @db.Decimal(10, 2)
+  estatus_surtido          Int?             @default(0) @db.TinyInt
+  pedidos                  pedidos          @relation(fields: [id_pedido], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "detalles_pedido_ibfk_1")
+  productos                productos?       @relation(fields: [id_producto], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "detalles_pedido_ibfk_2")
+  reservas_stock           reservas_stock[]
+
+  @@index([id_producto], map: "id_producto")
+  @@index([id_pedido, cantidad_surtida], map: "idx_detped_pedido_surtido")
+}
+
+model detalles_pedido_proveedor {
+  id                  Int                                @id @default(autoincrement())
+  id_pedido           Int
+  id_producto         Int
+  destino             detalles_pedido_proveedor_destino?
+  cantidad            Int
+  pedidos_proveedores pedidos_proveedores                @relation(fields: [id_pedido], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "detalles_pedido_proveedor_ibfk_1")
+  productos           productos                          @relation(fields: [id_producto], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "detalles_pedido_proveedor_ibfk_2")
+
+  @@index([id_pedido], map: "id_pedido")
+  @@index([id_producto], map: "id_producto")
+}
+
+model detalles_vale {
+  id                       Int          @id @default(autoincrement())
+  id_vale                  Int
+  id_producto              Int?
+  id_demo                  Int?
+  codigo_manual            String?      @db.VarChar(100)
+  descripcion_manual       String?      @db.Text
+  extra_descripcion_manual String?      @db.Text
+  observaciones            String?      @db.Text
+  piezas                   Int
+  vales_salida             vales_salida @relation(fields: [id_vale], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "detalles_vale_ibfk_1")
+  productos                productos?   @relation(fields: [id_producto], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "detalles_vale_ibfk_2")
+  stock_demo               stock_demo?  @relation(fields: [id_demo], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "detalles_vale_ibfk_3")
+
+  @@index([id_demo], map: "id_demo")
+  @@index([id_producto], map: "id_producto")
+  @@index([id_vale], map: "id_vale")
+}
+
+model estanterias {
+  id             Int         @id @default(autoincrement())
+  codigo         String      @unique(map: "uk_estanterias_codigo") @db.VarChar(20)
+  descripcion    String?     @db.VarChar(100)
+  estatus        Int         @default(1) @db.TinyInt
+  fecha_registro DateTime    @default(now()) @db.DateTime(0)
+  productos      productos[]
+}
+
+model incidentes {
+  id                  Int                  @id @default(autoincrement())
+  id_pedido           Int?
+  id_producto         Int?
+  id_proveedor        Int?
+  id_asesor           Int?
+  Tipo                String?              @db.VarChar(100)
+  cantidad_afectada   Int?
+  Descripcion         String?              @db.VarChar(300)
+  Fecha_incidente     DateTime?            @db.DateTime(0)
+  pedidos_proveedores pedidos_proveedores? @relation(fields: [id_pedido], references: [id], onDelete: Restrict, map: "incidentes_ibfk_1")
+  productos           productos?           @relation(fields: [id_producto], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "incidentes_ibfk_2")
+  marca_proveedor     marca_proveedor?     @relation(fields: [id_proveedor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "incidentes_ibfk_3")
+  asesores            asesores?            @relation(fields: [id_asesor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "incidentes_ibfk_4")
+
+  @@index([id_asesor], map: "id_asesor")
+  @@index([id_pedido], map: "id_pedido")
+  @@index([id_producto], map: "id_producto")
+  @@index([id_proveedor], map: "id_proveedor")
+}
+
+model marca_proveedor {
+  id                  Int                   @id @default(autoincrement())
+  Nombre              String?               @unique(map: "uq_marca_nombre") @db.VarChar(100)
+  Estatus             Int                   @default(1) @db.TinyInt
+  incidentes          incidentes[]
+  pedidos_proveedores pedidos_proveedores[]
+  productos           productos[]
+  stock_demo          stock_demo[]
+}
+
+model materiales_proyecto {
+  id                Int               @id @default(autoincrement())
+  id_proyecto       Int
+  id_producto       Int
+  nombre_modelo     String?           @db.VarChar(150)
+  marca             String?           @db.VarChar(100)
+  codigo            String?           @db.VarChar(200)
+  cantidad          Int               @default(1)
+  proyectos_soporte proyectos_soporte @relation(fields: [id_proyecto], references: [id], onDelete: Cascade, map: "materiales_proyecto_ibfk_1")
+  productos         productos         @relation(fields: [id_producto], references: [id], map: "materiales_proyecto_ibfk_2")
+
+  @@index([id_producto], map: "id_producto")
+  @@index([id_proyecto], map: "id_proyecto")
+}
+
+model movimientos {
+  id                       Int                         @id @default(autoincrement())
+  id_producto              Int?
+  id_demo                  Int?
+  codigo_manual            String?                     @db.VarChar(100)
+  descripcion_manual       String?                     @db.VarChar(250)
+  extra_descripcion_manual String?                     @db.Text
+  id_asesor                Int
+  id_cliente               Int?
+  empresa_no_registrada    String?                     @db.VarChar(250)
+  tipo_movimiento          movimientos_tipo_movimiento
+  fecha                    DateTime                    @db.DateTime(0)
+  cantidad                 Int
+  destino                  movimientos_destino?
+  motivo_salida            String?                     @db.Text
+  request_id               String?                     @unique(map: "uk_movimientos_request_id") @db.VarChar(36)
+  productos                productos?                  @relation(fields: [id_producto], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "movimientos_ibfk_1")
+  stock_demo               stock_demo?                 @relation(fields: [id_demo], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "movimientos_ibfk_2")
+  asesores                 asesores                    @relation(fields: [id_asesor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "movimientos_ibfk_3")
+  clientes                 clientes?                   @relation(fields: [id_cliente], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "movimientos_ibfk_4")
+
+  @@index([id_asesor], map: "id_asesor")
+  @@index([id_cliente], map: "id_cliente")
+  @@index([id_demo], map: "id_demo")
+  @@index([id_producto], map: "id_producto")
+  @@index([fecha], map: "idx_mov_fecha")
+  @@index([tipo_movimiento, fecha], map: "idx_mov_tipo_fecha")
+}
+
+model movimientos_credito {
+  id               Int                                 @id @default(autoincrement())
+  id_cliente       Int
+  id_pedido        Int?
+  tipo_movimiento  movimientos_credito_tipo_movimiento
+  monto            Decimal                             @db.Decimal(12, 2)
+  saldo_anterior   Decimal                             @db.Decimal(12, 2)
+  saldo_posterior  Decimal                             @db.Decimal(12, 2)
+  fecha_movimiento DateTime                            @default(now()) @db.DateTime(0)
+  referencia       String?                             @db.VarChar(150)
+  observaciones    String?                             @db.VarChar(255)
+  clientes         clientes                            @relation(fields: [id_cliente], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_mov_credito_cliente")
+  pedidos          pedidos?                            @relation(fields: [id_pedido], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_mov_credito_pedido")
+
+  @@index([id_cliente], map: "fk_mov_credito_cliente")
+  @@index([id_pedido], map: "fk_mov_credito_pedido")
+}
+
+model notificaciones {
+  id                Int       @id @default(autoincrement())
+  fecha             DateTime? @db.DateTime(0)
+  tipo_notificacion String?   @db.VarChar(50)
+  id_asesor         Int?
+  mensaje           String?   @db.Text
+  leida             Int?      @db.TinyInt
+  asesores          asesores? @relation(fields: [id_asesor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "notificaciones_ibfk_1")
+
+  @@index([id_asesor, leida, fecha], map: "idx_notif_asesor_leida_fecha")
+}
+
+model pedidos {
+  id                  Int                   @id @default(autoincrement())
+  id_cliente          Int?
+  id_asesor           Int?
+  orden_compra        String?               @db.VarChar(100)
+  moneda              String                @default("MONEDA NACIONAL") @db.VarChar(50)
+  tipo_cambio         Decimal               @default(1.0000) @db.Decimal(10, 4)
+  nombre_factura      String?               @db.VarChar(100)
+  factura_ruta        String?               @db.Text
+  fecha_factura       DateTime?             @db.DateTime(0)
+  fecha               DateTime?             @db.Date
+  fecha_limite        DateTime?             @db.Date
+  Estatus             Int?
+  forma_pago          pedidos_forma_pago?
+  id_cotizacion       Int?
+  alerta_enviada      Int?                  @db.TinyInt
+  request_id          String?               @unique(map: "uk_pedidos_request_id") @db.VarChar(36)
+  detalles_pedido     detalles_pedido[]
+  movimientos_credito movimientos_credito[]
+  clientes            clientes?             @relation(fields: [id_cliente], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "pedidos_ibfk_1")
+  asesores            asesores?             @relation(fields: [id_asesor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "pedidos_ibfk_2")
+  cotizaciones        cotizaciones?         @relation(fields: [id_cotizacion], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "pedidos_ibfk_3")
+  reservas_stock      reservas_stock[]
+  vales_salida        vales_salida[]
+
+  @@index([id_cliente], map: "id_cliente")
+  @@index([id_cotizacion], map: "id_cotizacion")
+  @@index([id_asesor, Estatus], map: "idx_ped_asesor_estatus")
+  @@index([Estatus, fecha], map: "idx_ped_estatus_fecha")
+}
+
+/// The underlying table does not contain a valid unique identifier and can therefore currently not be handled by Prisma Client.
+model pedidos_backup_credito_20260923 {
+  id             Int                                         @default(0)
+  id_cliente     Int?
+  id_asesor      Int?
+  orden_compra   String?                                     @db.VarChar(100)
+  moneda         String                                      @default("MONEDA NACIONAL") @db.VarChar(50)
+  tipo_cambio    Decimal                                     @default(1.0000) @db.Decimal(10, 4)
+  nombre_factura String?                                     @db.VarChar(100)
+  factura_ruta   String?                                     @db.Text
+  fecha_factura  DateTime?                                   @db.DateTime(0)
+  fecha          DateTime?                                   @db.Date
+  fecha_limite   DateTime?                                   @db.Date
+  Estatus        Int?
+  forma_pago     pedidos_backup_credito_20260923_forma_pago?
+  id_cotizacion  Int?
+  alerta_enviada Int?                                        @db.TinyInt
+  request_id     String?                                     @db.VarChar(36)
+
+  @@ignore
+}
+
+model pedidos_proveedores {
+  id                        Int                         @id @default(autoincrement())
+  fecha_solicitud           DateTime?                   @db.Date
+  fecha_estimada            DateTime?                   @db.Date
+  Estatus                   Int?                        @db.TinyInt
+  id_asesor                 Int?
+  id_proveedor              Int?
+  alerta_enviada            Int?                        @db.TinyInt
+  detalles_pedido_proveedor detalles_pedido_proveedor[]
+  incidentes                incidentes[]
+  asesores                  asesores?                   @relation(fields: [id_asesor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "pedidos_proveedores_ibfk_1")
+  marca_proveedor           marca_proveedor?            @relation(fields: [id_proveedor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "pedidos_proveedores_ibfk_2")
+
+  @@index([id_asesor], map: "id_asesor")
+  @@index([id_proveedor], map: "id_proveedor")
+  @@index([Estatus, alerta_enviada, fecha_estimada], map: "idx_pp_cron")
+  @@index([Estatus, fecha_solicitud], map: "idx_pp_estatus_fecha")
+}
+
+model productos {
+  id                        Int                         @id @default(autoincrement())
+  Nombre                    String?                     @db.VarChar(100)
+  Descripcion               String?                     @db.Text
+  ExtraDescripcion          String?                     @db.Text
+  Precio                    Decimal?                    @db.Decimal(10, 2)
+  Codigo_numeral            String?                     @db.VarChar(10)
+  Codigo_japon              String?                     @unique(map: "uk_codigo_japon") @db.VarChar(45)
+  Estanteria                String?                     @db.VarChar(10)
+  id_estanteria             Int?
+  Caja                      String?                     @db.VarChar(10)
+  id_caja                   Int?
+  Stock                     Int?
+  Apartado                  Int?
+  Estatus                   Int?                        @db.TinyInt
+  id_marca                  Int?
+  detalles_cotizacion       detalles_cotizacion[]
+  detalles_pedido           detalles_pedido[]
+  detalles_pedido_proveedor detalles_pedido_proveedor[]
+  detalles_vale             detalles_vale[]
+  incidentes                incidentes[]
+  materiales_proyecto       materiales_proyecto[]
+  movimientos               movimientos[]
+  cajas                     cajas?                      @relation(fields: [id_caja], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_producto_caja")
+  estanterias               estanterias?                @relation(fields: [id_estanteria], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_producto_estanteria")
+  marca_proveedor           marca_proveedor?            @relation(fields: [id_marca], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "productos_ibfk_1")
+  reservas_stock            reservas_stock[]
+
+  @@index([id_caja], map: "fk_producto_caja")
+  @@index([id_estanteria], map: "fk_producto_estanteria")
+  @@index([id_marca], map: "id_marca")
+  @@index([Codigo_numeral, Codigo_japon], map: "idx_prod_codigos")
+  @@index([Estatus], map: "idx_prod_estatus")
+  @@index([Nombre], map: "idx_prod_nombre")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model proyectos_soporte {
+  id                    Int                   @id @default(autoincrement())
+  nombre_proyecto       String                @db.VarChar(150)
+  descripcion           String                @db.Text
+  id_tecnico            Int
+  id_cliente            Int?
+  empresa_no_registrada String?               @db.VarChar(150)
+  fecha_alta            DateTime?             @default(now()) @db.DateTime(0)
+  fecha_termino         DateTime?             @db.DateTime(0)
+  se_cotizo             Int?                  @default(0) @db.TinyInt
+  estatus               Int?                  @default(1) @db.TinyInt
+  bitacora_avances      bitacora_avances[]
+  cotizaciones          cotizaciones[]
+  materiales_proyecto   materiales_proyecto[]
+  asesores              asesores              @relation(fields: [id_tecnico], references: [id], map: "proyectos_soporte_ibfk_1")
+  clientes              clientes?             @relation(fields: [id_cliente], references: [id], map: "proyectos_soporte_ibfk_2")
+
+  @@index([id_cliente], map: "id_cliente")
+  @@index([estatus, fecha_alta], map: "idx_proy_estatus_fecha")
+  @@index([id_tecnico, estatus], map: "idx_proy_tecnico_estatus")
+}
+
+model reservas_stock {
+  id                 Int                    @id @default(autoincrement())
+  id_pedido          Int?
+  id_detalle_pedido  Int?
+  id_producto        Int
+  cantidad_reservada Int
+  estatus            reservas_stock_estatus @default(activa)
+  motivo_liberacion  String?                @db.VarChar(100)
+  fecha_creacion     DateTime               @default(now()) @db.DateTime(0)
+  fecha_liberacion   DateTime?              @db.DateTime(0)
+  detalles_pedido    detalles_pedido?       @relation(fields: [id_detalle_pedido], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_reserva_detalle")
+  pedidos            pedidos?               @relation(fields: [id_pedido], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_reserva_pedido")
+  productos          productos              @relation(fields: [id_producto], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_reserva_producto")
+
+  @@index([id_detalle_pedido], map: "idx_reserva_detalle")
+  @@index([id_pedido], map: "idx_reserva_pedido")
+  @@index([id_producto, estatus], map: "idx_reserva_producto_estatus")
+}
+
+model stock_demo {
+  id                   Int                    @id @default(autoincrement())
+  nombre_modelo        String                 @db.VarChar(150)
+  descripcion          String?                @db.Text
+  numero_serie         String?                @db.VarChar(100)
+  id_marca             Int?
+  stock                Int?                   @default(0)
+  estatus              Int?                   @default(1) @db.TinyInt
+  detalle_visita_demos detalle_visita_demos[]
+  detalles_vale        detalles_vale[]
+  movimientos          movimientos[]
+  marca_proveedor      marca_proveedor?       @relation(fields: [id_marca], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "stock_demo_ibfk_1")
+
+  @@index([id_marca], map: "id_marca")
+  @@index([estatus], map: "idx_demo_estatus")
+  @@index([nombre_modelo], map: "idx_demo_nombre")
+  @@index([numero_serie], map: "idx_demo_serie")
+}
+
+model tickets {
+  id                 Int       @id @default(autoincrement())
+  id_asesor          Int
+  id_cliente         Int?
+  nombre_prospecto   String?   @db.VarChar(150)
+  url_ticket         String?   @db.Text
+  estatus            Int?      @default(1) @db.TinyInt
+  venta_exitosa      Int?      @db.TinyInt
+  cliente_registrado Int?      @default(0) @db.TinyInt
+  comentarios        String?   @db.Text
+  fecha_alta         DateTime? @default(now()) @db.DateTime(0)
+  fecha_cierre       DateTime? @db.DateTime(0)
+  asesores           asesores  @relation(fields: [id_asesor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "tickets_ibfk_1")
+  clientes           clientes? @relation(fields: [id_cliente], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "tickets_ibfk_2")
+
+  @@index([id_cliente], map: "id_cliente")
+  @@index([id_asesor, estatus], map: "idx_tick_asesor_estatus")
+  @@index([estatus, fecha_alta], map: "idx_tick_estatus_fecha")
+}
+
+model vales_salida {
+  id                      Int                     @id @default(autoincrement())
+  consecutivo_anual       Int
+  folio_vale              String?                 @db.VarChar(40)
+  id_asesor               Int
+  id_cliente              Int?
+  empresa_no_registrada   String?                 @db.VarChar(550)
+  id_pedido               Int?
+  id_cotizacion           Int?
+  folio_cotizacion_manual String?                 @db.VarChar(40)
+  id_visita               Int?
+  tipo_vale               vales_salida_tipo_vale? @default(Venta)
+  fecha                   DateTime                @db.DateTime(0)
+  comentario              String?                 @db.VarChar(255)
+  alerta_enviada          Int?                    @default(0) @db.TinyInt
+  estatus                 Int?                    @default(0) @db.TinyInt
+  detalles_vale           detalles_vale[]
+  cotizaciones            cotizaciones?           @relation(fields: [id_cotizacion], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_vale_cotizacion")
+  asesores                asesores                @relation(fields: [id_asesor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "vales_salida_ibfk_1")
+  clientes                clientes?               @relation(fields: [id_cliente], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "vales_salida_ibfk_2")
+  pedidos                 pedidos?                @relation(fields: [id_pedido], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "vales_salida_ibfk_3")
+  visitas_demostracion    visitas_demostracion?   @relation(fields: [id_visita], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "vales_salida_ibfk_4")
+
+  @@index([id_asesor], map: "id_asesor")
+  @@index([id_cliente], map: "id_cliente")
+  @@index([id_cotizacion, estatus], map: "idx_vale_cotizacion_estatus")
+  @@index([estatus], map: "idx_vales_estatus")
+  @@index([fecha], map: "idx_vales_fecha")
+  @@index([folio_vale], map: "idx_vales_folio_vale")
+  @@index([id_pedido, estatus], map: "idx_vales_pedido_estatus")
+  @@index([id_visita, estatus], map: "idx_vales_visita_estatus")
+}
+
+model visitas_demostracion {
+  id                                                 Int                    @id @default(autoincrement())
+  fecha_visita                                       DateTime               @db.Date
+  id_tecnico                                         Int
+  id_asesor                                          Int
+  id_cliente                                         Int?
+  empresa_no_registrada                              String?                @db.VarChar(150)
+  resumen_actividades                                String?                @db.Text
+  estatus                                            Int?                   @db.TinyInt
+  detalle_visita_demos                               detalle_visita_demos[]
+  vales_salida                                       vales_salida[]
+  asesores_visitas_demostracion_id_tecnicoToasesores asesores               @relation("visitas_demostracion_id_tecnicoToasesores", fields: [id_tecnico], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "visitas_demostracion_ibfk_1")
+  asesores_visitas_demostracion_id_asesorToasesores  asesores               @relation("visitas_demostracion_id_asesorToasesores", fields: [id_asesor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "visitas_demostracion_ibfk_2")
+  clientes                                           clientes?              @relation(fields: [id_cliente], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "visitas_demostracion_ibfk_3")
+
+  @@index([id_asesor], map: "id_asesor")
+  @@index([id_cliente], map: "id_cliente")
+  @@index([estatus, fecha_visita], map: "idx_visita_estatus_fecha")
+  @@index([id_tecnico, estatus], map: "idx_visita_tecnico_estatus")
+}
+
+enum cliente_asesor_asesor_tipo {
+  Asesor_propio            @map("Asesor propio")
+  Asignado_por_la_sucursal @map("Asignado por la sucursal")
+}
+
+enum detalles_pedido_proveedor_destino {
+  Almacen
+  Pedido
+}
+
+enum movimientos_credito_tipo_movimiento {
+  Cargo
+  Pago
+  Ajuste
+  Reembolso
+}
+
+enum reservas_stock_estatus {
+  activa
+  liberada
+  consumida
+}
+
+enum asesores_Rol {
+  Almacen
+  Cotizador
+  Administrador
+  Asesor
+  Soporte_Tecnico @map("Soporte Tecnico")
+}
+
+enum movimientos_tipo_movimiento {
+  Entrada
+  Salida
+  Ajuste
+}
+
+enum vales_salida_tipo_vale {
+  Venta
+  Demostracion
+}
+
+enum detalles_cotizacion_tipo_flete {
+  PORCENTAJE
+  FIJO
+}
+
+enum movimientos_destino {
+  Almacen
+  Pedido
+  Demostracion
+  Entrega_Mostrador     @map("Entrega Mostrador")
+  Cotizacion
+  Salida_Administrativa @map("Salida Administrativa")
+}
+
+enum pedidos_forma_pago {
+  credito
+  factura_externa
+}
+
+enum pedidos_backup_credito_20260923_forma_pago {
+  credito
+  factura_externa
+}
+
+enum detalles_cotizacion_moneda_flete {
+  MXN
+  USD
 }

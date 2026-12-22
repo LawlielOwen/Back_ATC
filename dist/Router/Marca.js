@@ -1,0 +1,12 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const MarcaController_1 = require("../Controller/MarcaController");
+const router = (0, express_1.Router)();
+router.get('/marcas/activas', MarcaController_1.MarcaController.getMarcasActivas);
+router.get('/marcas', MarcaController_1.MarcaController.getMarcasConConteos);
+router.post('/marcas', MarcaController_1.MarcaController.agregarMarca);
+router.put('/marcas/:id', MarcaController_1.MarcaController.modificarMarca);
+router.patch('/marcas/:id/eliminar', MarcaController_1.MarcaController.eliminarMarca);
+router.patch('/marcas/:id/activar', MarcaController_1.MarcaController.activarMarca);
+exports.default = router;

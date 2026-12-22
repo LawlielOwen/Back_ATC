@@ -1,0 +1,13 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const TicketController_1 = require("../Controller/TicketController");
+const Authorize_middleware_1 = require("../middleware/Authorize.middleware");
+const router = (0, express_1.Router)();
+router.get('/tickets', (0, Authorize_middleware_1.verificarRol)('Administrador', 'Asesor'), TicketController_1.TicketController.buscarTickets);
+router.get('/tickets/anual', (0, Authorize_middleware_1.verificarRol)('Administrador', 'Asesor'), TicketController_1.TicketController.contarTicketsAnual);
+router.post('/tickets', (0, Authorize_middleware_1.verificarRol)('Administrador', 'Asesor'), TicketController_1.TicketController.crearTicket);
+router.patch('/tickets/:id/estatus', (0, Authorize_middleware_1.verificarRol)('Administrador', 'Asesor'), TicketController_1.TicketController.cambiarEstatus);
+router.patch('/tickets/:id/cerrar', (0, Authorize_middleware_1.verificarRol)('Administrador', 'Asesor'), TicketController_1.TicketController.cerrarTicket);
+router.put('/tickets/:id', (0, Authorize_middleware_1.verificarRol)('Administrador'), TicketController_1.TicketController.modificarTicket);
+exports.default = router;

@@ -7,7 +7,7 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "ts-node-dev --respawn server.ts",
     "build": "tsc && copyfiles \"assets/**/*\" \"Template/**/*\" dist",
-    "postinstall": "npx puppeteer browsers install chrome",
+    "postinstall": "prisma generate && npx puppeteer browsers install chrome",
     "start": "node dist/server.js"
   },
   "keywords": [],

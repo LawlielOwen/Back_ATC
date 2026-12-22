@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+
+    <style>
+        @font-face { font-family: 'CotizacionPDF'; src: url('{{fuente_regular}}') format('truetype'); font-weight: 400; }
+        @font-face { font-family: 'CotizacionPDF'; src: url('{{fuente_bold}}') format('truetype'); font-weight: 700; }
+        @page { size: letter portrait; margin: 0; }
+        * { box-sizing: border-box; }
+        html, body { margin: 0; padding: 0; }
+        body { font-family: 'CotizacionPDF', sans-serif; font-size: 9px; color: #000;
+               -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        #vale { width: 100%; }
+        /* Carta vertical. La línea queda a 139.7 mm del borde superior. */
+        .hoja-carta { position: relative; width: 215.9mm; height: 279.3mm;
+                      break-inside: avoid; page-break-inside: avoid; }
+        .hoja-carta + .hoja-carta { break-before: page; page-break-before: always; }
+        .mitad-vale { position: absolute; left: 0; width: 100%; height: 139.7mm; padding: 6mm 8mm; }
+        .mitad-asesor { top: 0; }
+        .mitad-almacen { top: 139.7mm; height: 139.6mm; }
+        .linea-corte { position: absolute; top: 139.7mm; left: 5mm; right: 5mm;
+                       border-top: 0.5px dashed #888; }
+        .vale-contenido { display: flow-root; width: 100%; }
+        .vale-header { display: flex; align-items: center; border-bottom: 0.5px solid #000;
+                       padding-bottom: 4px; margin-bottom: 5px; }
+        .vale-header-logo { width: 23%; padding-right: 12px; }
+        .logo-atc { display: block; width: 100%; height: 43px; object-fit: contain; }
+        .vale-header-titulos { width: 77%; text-align: center; }
+        .titulo-empresa { font-size: 12px; font-weight: 700; color: #0d1f38; }
+        .titulo-sucursal { font-size: 10px; font-weight: 700; margin-top: 1px; }
+        .titulo-vale { font-size: 10px; margin-top: 1px; color: #003b8a; }
+        .vale-copia { font-size: 8px; font-weight: 700; line-height: 11px; height: 11px;
+                      margin-top: 2px; text-align: center; white-space: nowrap; }
+        .vale-datos-fila { display: flex; justify-content: space-between; align-items: flex-end;
+                           gap: 12px; margin: 6px 0; font-size: 9px; }
+        .vale-datos-izq, .vale-datos-der { display: flex; align-items: flex-end; gap: 4px; min-width: 0; }
+        .vale-datos-izq { flex: 1; }
+        .vale-datos-der { flex-shrink: 0; }
+        .dato-label { font-weight: 700; white-space: nowrap; }
+        .dato-valor { border-bottom: 0.5px solid #000; padding: 0 4px 1px;
+                      text-align: center; overflow-wrap: anywhere; min-width: 0; }
+        .cotizacion-valor { width: 140px; max-width: 100%; }
+        .empresa-valor { flex: 1; }
+        .folio-valor { min-width: 85px; font-weight: 700; color: #db1c1c; }
+        .fecha-bloque { display: flex; align-items: flex-start; gap: 5px; flex-shrink: 0; }
+        .fecha-caja { display: flex; flex-direction: column; align-items: center; }
+        .fecha-num { min-width: 24px; text-align: center; border-bottom: 0.5px solid #000; padding: 0 3px 1px; }
+        .fecha-etq { font-size: 7px; margin-top: 1px; }
+        .items-table { width: 100%; table-layout: fixed; border-collapse: collapse;
+                       margin-top: 5px; border: 0.5px solid #000; }
+        .items-table th, .items-table td { text-align: center; vertical-align: middle;
+                          overflow-wrap: anywhere; word-break: normal; line-height: 1.15; padding: 1.5px 3px; }
+        .items-table th { background: #d9d9d9; font-size: 8px; border: 0.5px solid #000; }
+        .items-table td { font-size: 9px; border-left: 0.5px solid #000; border-right: 0.5px solid #000;
+                         border-top: 0.5px dotted #888; border-bottom: 0.5px dotted #888; }
+        .items-table tbody tr:last-child td { border-bottom: 0.5px solid #000; }
+        .col-num { width: 4%; } .col-codigo-interno { width: 11%; } .col-codigo-japon { width: 15%; }
+        .col-descripcion { width: 35%; } .col-piezas { width: 6%; } .col-observaciones { width: 29%; }
+        .fila-vacia td { height: 14px; }
+        .vale-footer { display: flex; justify-content: space-between; gap: 24px; margin-top: 12px; }
+        .firma-col { width: 46%; min-width: 0; text-align: center; }
+        .firma-titulo { font-size: 8px; font-weight: 700; text-transform: uppercase; margin-bottom: 22px; }
+        .firma-linea { border-top: 0.5px solid #000; padding-top: 3px; }
+        .firma-nombre { font-size: 8px; font-weight: 700; text-transform: uppercase; overflow-wrap: anywhere; }
+        .firma-puesto { font-size: 7px; margin-top: 2px; }
+        /* Se compacta antes de pasar productos a otra hoja; nunca se oculta texto. */
+        [data-densidad="compacto"] .items-table td { font-size: 8.5px; padding: 0.5px 3px; line-height: 1.1; }
+        [data-densidad="compacto"] .vale-footer { margin-top: 8px; }
+        [data-densidad="compacto"] .vale-datos-fila { margin: 4px 0; }
+        [data-densidad="compacto"] .fila-vacia td { height: 12px; }
+        [data-densidad="muy-compacto"] .items-table td { font-size: 8px; padding: 0.3px 3px; line-height: 1.05; }
+        [data-densidad="muy-compacto"] .items-table th { font-size: 7.5px; padding: 1px 3px; }
+        [data-densidad="muy-compacto"] .logo-atc { height: 36px; }
+        [data-densidad="muy-compacto"] .titulo-empresa { font-size: 11px; }
+        [data-densidad="muy-compacto"] .titulo-sucursal,
+        [data-densidad="muy-compacto"] .titulo-vale { font-size: 9px; }
+        [data-densidad="muy-compacto"] .vale-datos-fila { margin: 3px 0; font-size: 8px; }
+        [data-densidad="muy-compacto"] .vale-footer { margin-top: 6px; }
+        [data-densidad="muy-compacto"] .firma-titulo { margin-bottom: 18px; }
+        [data-densidad="muy-compacto"] .fila-vacia td { height: 11px; }
+    </style>
+</head>
+
+<body>
+    <div id="vale">
+
+        <div class="vale-header">
+            <div class="vale-header-logo">
+                <img
+                    src="{{logo_atc_base64}}"
+                    class="logo-atc"
+                    alt="ATC"
+                >
+            </div>
+
+            <div class="vale-header-titulos">
+                <div class="titulo-empresa">
+                    AUTOMATIZACION, TECNOLOGIA Y CONTROL
+                </div>
+
+                <div class="titulo-sucursal">
+                    SUCURSAL LEON, GTO
+                </div>
+
+                <div class="titulo-vale">
+                    VALE DE SALIDA DE ALMACÉN
+                </div>
+            </div>
+        </div>
+
+        <div class="vale-datos-fila">
+            <div class="vale-datos-izq">
+                <span class="dato-label">{{origen_label}}:</span>
+                <span class="dato-valor cotizacion-valor">
+                    {{origen_folio}}
+                </span>
+            </div>
+
+            <div class="vale-datos-der">
+                <span class="dato-label">FOLIO:</span>
+                <span class="dato-valor folio-valor">
+                    {{folio_vale}}
+                </span>
+            </div>
+        </div>
+
+        <div class="vale-datos-fila">
+            <div class="vale-datos-izq">
+                <span class="dato-label">EMPRESA:</span>
+                <span class="dato-valor empresa-valor">
+                    {{empresa}}
+                </span>
+            </div>
+
+            <div class="fecha-bloque">
+                <span class="dato-label">FECHA DE SOLICITUD:</span>
+
+                <div class="fecha-caja">
+                    <span class="fecha-num">{{dia}}</span>
+                    <span class="fecha-etq">DÍA</span>
+                </div>
+
+                <div class="fecha-caja">
+                    <span class="fecha-num">{{mes}}</span>
+                    <span class="fecha-etq">MES</span>
+                </div>
+
+                <div class="fecha-caja">
+                    <span class="fecha-num">{{anio}}</span>
+                    <span class="fecha-etq">AÑO</span>
+                </div>
+            </div>
+        </div>
+
+        <table class="items-table">
+            <colgroup>
+                <col class="col-num">
+                <col class="col-codigo-interno">
+                <col class="col-codigo-japon">
+                <col class="col-descripcion">
+                <col class="col-piezas">
+                <col class="col-observaciones">
+            </colgroup>
+
+            <thead>
+                <tr>
+                    <th scope="col">N.</th>
+                    <th scope="col">CÓDIGO<br>INTERNO</th>
+                    <th scope="col">CÓDIGO JAPÓN</th>
+                    <th scope="col">DESCRIPCIÓN</th>
+                    <th scope="col">PIEZAS</th>
+                    <th scope="col">OBSERVACIONES</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {{filas_productos}}
+                {{filas_vacias}}
+                {{observacion_general}}
+            </tbody>
+        </table>
+
+        <div class="vale-footer">
+            <div class="firma-col">
+                <div class="firma-titulo">Recibe Material</div>
+
+                <div class="firma-linea">
+                    <div class="firma-nombre">{{nombre_asesor}}</div>
+                    <div class="firma-puesto">Asesor de ventas</div>
+                </div>
+            </div>
+
+            <div class="firma-col">
+                <div class="firma-titulo">Entrega de Materiales</div>
+
+                <div class="firma-linea">
+                    <div class="firma-nombre">{{nombre_supervisor}}</div>
+                    <div class="firma-puesto">{{puesto_supervisor}}</div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</body>
+</html>
